@@ -4,6 +4,7 @@ const path = require('path');
 const vscode = require('vscode');
 const cfg = require('./config');
 const core = require('./core');
+const statefile = require('./statefile');
 
 function readCache(cachePath) {
   try {
@@ -70,15 +71,26 @@ async function buildIndex() {
     const abs = noteFiles.get(n.file);
     if (abs) n.abs = abs;
   }
+  const sfPath = cfg.stateFilePath();
+  const sf = statefile.readStateFile(sfPath);
   const rawRedo = cfg.config().get('redoIds');
-  const redoIds = Array.isArray(rawRedo) ? rawRedo.map(Number).filter((n) => Number.isFinite(n)) : [];
-  const stateMap = core.buildStateMap({ cache, local, notes: noteIndex, redoIds });
+  const legacyRedoIds = Array.isArray(rawRedo) ? rawRedo.map(Number).filter((n) => Number.isFinite(n)) : [];
+  const redoIds = sf ? sf.redoIds : legacyRedoIds;
+  const useSnap = cfg.saveAcSnapshot();
+  const acIds = sf && useSnap ? sf.acIds : [];
+  const notacIds = sf && useSnap ? sf.notacIds : [];
+  const stateMap = core.buildStateMap({ cache, local, notes: noteIndex, redoIds, acIds, notacIds });
   const acCount = cache.filter((p) => p.state === 'ac').length;
   return {
     stateMap,
+    cache,
     cachePath,
     cacheCount: cache.length,
     acCount,
+    stateFilePath: sfPath,
+    stateFileExists: Boolean(sf),
+    acSnapshotCount: acIds.length,
+    redoCount: redoIds.length,
     localCount: local.size,
     noteCount: noteIndex.size,
     updatedAt: Date.now(),

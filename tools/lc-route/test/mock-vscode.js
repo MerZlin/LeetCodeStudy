@@ -25,6 +25,9 @@ function makeMock({ workspaceRoot, extraFiles = [] }) {
     hideSolved: undefined,
     previewOnOpen: undefined,
     prioritizeSamples: undefined,
+    stateFile: undefined,
+    syncIncludeNotes: undefined,
+    saveAcSnapshot: undefined,
     officialExtension: {
       id: 'LeetCode.vscode-leetcode',
       isActive: false,
@@ -162,6 +165,9 @@ function makeMock({ workspaceRoot, extraFiles = [] }) {
           previewOnOpen: true,
           prioritizeSamples: true,
           redoIds: [],
+          stateFile: '.lc-route-state.json',
+          syncIncludeNotes: true,
+          saveAcSnapshot: true,
           curriculumMaxScore: 1400,
           nextProblemRoute: 'curriculum',
         };
@@ -169,6 +175,9 @@ function makeMock({ workspaceRoot, extraFiles = [] }) {
         if (key === 'previewOnOpen' && state.previewOnOpen !== undefined) return state.previewOnOpen;
         if (key === 'prioritizeSamples' && state.prioritizeSamples !== undefined) return state.prioritizeSamples;
         if (key === 'redoIds' && state.redoIds !== undefined) return state.redoIds;
+        if (key === 'stateFile' && state.stateFile !== undefined) return state.stateFile;
+        if (key === 'syncIncludeNotes' && state.syncIncludeNotes !== undefined) return state.syncIncludeNotes;
+        if (key === 'saveAcSnapshot' && state.saveAcSnapshot !== undefined) return state.saveAcSnapshot;
         return key in defaults ? defaults[key] : def;
       },
       update: async (key, value) => {
@@ -312,7 +321,7 @@ function makeMock({ workspaceRoot, extraFiles = [] }) {
       state.openedDocs.push({ file: doc.uri.fsPath, opts });
       return doc;
     },
-    withProgress: async (opts, fn) => fn(),
+    withProgress: async (opts, fn) => fn({ report() {} }),
   };
 
   const env = {

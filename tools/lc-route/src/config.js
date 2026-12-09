@@ -38,6 +38,26 @@ function notesGlob() {
   return String(config().get('notesGlob') || '经验/leetcode/*.md');
 }
 
+function stateFileRel() {
+  const raw = config().get('stateFile');
+  if (raw === '') return '';
+  return String(raw == null ? '.lc-route-state.json' : raw).trim();
+}
+
+function stateFilePath() {
+  const rel = stateFileRel();
+  if (!rel) return '';
+  return path.isAbsolute(rel) ? rel : path.join(repoRoot(), rel);
+}
+
+function syncIncludeNotes() {
+  return config().get('syncIncludeNotes') !== false;
+}
+
+function saveAcSnapshot() {
+  return config().get('saveAcSnapshot') !== false;
+}
+
 // 官方 LeetCode 插件自带的 CLI，用来同步通过状态
 function findLeetCodeCli() {
   const base = path.join(os.homedir(), '.vscode', 'extensions');
@@ -62,5 +82,9 @@ module.exports = {
   endpoint,
   repoGlobs,
   notesGlob,
+  stateFileRel,
+  stateFilePath,
+  syncIncludeNotes,
+  saveAcSnapshot,
   findLeetCodeCli,
 };

@@ -144,6 +144,43 @@ function syncReadme({ readme, files, date, newRows }) {
   return addLogEntries(withIndex, date, newRows || []);
 }
 
+// 解析「## 刷题日志」下按日期分组的记录，用于多设备冲突时自动合并日志。
+function parseLogSections(readme) {
+  const lines = String(readme || '').split(/\r?\n/);
+  const logIdx = lines.findIndex((l) => /^##\s+刷题日志\s*$/.test(l));
+  if (logIdx < 0) return [];
+  const sections = [];
+  let cur = null;
+  for (let i = logIdx + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^##\s+/.test(line)) break;
+    const hm = /^###\s+(.+?)\s*$/.exec(line);
+    if (hm) {
+      cur = { date: hm[1].trim(), rows: [] };
+      sections.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    const rm = /^\|\s*(\d+)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|/.exec(line);
+    if (rm) {
+      cur.rows.push({ id: Number(rm[1]), title: rm[2].replace(/\\\|/g, '|').trim(), folder: rm[3].trim() });
+    }
+  }
+  return sections.filter((s) => s.rows.length > 0);
+}
+
+// 合并两台电脑分叉修改的 README：保留远端说明文字 + 合并双方刷题日志 + 按磁盘题解重建索引块。
+function mergeReadmes({ remoteReadme, localReadme, files }) {
+  let merged = String(remoteReadme || localReadme || '');
+  const localSections = parseLogSections(localReadme);
+  // 从旧到新插入，确保新日期段依然排在「## 刷题日志」最上面
+  for (let i = localSections.length - 1; i >= 0; i--) {
+    const sec = localSections[i];
+    merged = addLogEntries(merged, sec.date, sec.rows);
+  }
+  return replaceIndexBlock(merged, buildIndexBlock(files || []));
+}
+
 function makeSection(date, rows) {
   return [`### ${date}`, '', '| 题号 | 题名 | 阶段 |', '|------|------|------|', ...rows.map(formatRow)].join('\n');
 }
@@ -172,6 +209,8 @@ module.exports = {
   replaceIndexBlock,
   addLogEntries,
   syncReadme,
+  parseLogSections,
+  mergeReadmes,
   logIds,
   relPathOf,
 };

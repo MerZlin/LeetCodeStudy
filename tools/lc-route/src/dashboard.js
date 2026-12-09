@@ -134,6 +134,7 @@ class Dashboard {
       <button data-act="preview">${data.next ? '查看当前题面' : '查看当前文件题面'}</button>
       ${data.next && data.next.redo ? '<button data-act="redoDone">完成重刷</button>' : ''}
       ${data.next ? '<button data-act="skip">跳过该题</button>' : ''}
+      <button class="primary" data-act="syncAll">一键同步 GitHub</button>
       <button data-act="sync">同步刷题状态</button>
       <button data-act="commit">提交并推送</button>
       <button data-act="refresh">刷新</button>
@@ -152,7 +153,7 @@ class Dashboard {
 
   <div class="foot">
     路线数据 ${esc(data.meta.generatedAt)} 生成，共 ${data.meta.sourceItems} 条题目入口；难度分与选做标记来自灵神题单原文。${data.meta.hidePremium ? '会员题（缓存 locked）已从路线里隐藏。' : ''}<br />
-    通过状态读取自 LeetCode 插件缓存：${esc(data.meta.cachePath)}
+    通过状态读取自 LeetCode 插件缓存：${esc(data.meta.cachePath)}${data.meta.stateFileRel ? `<br />跨设备状态文件：${esc(data.meta.stateFileRel)}（快照 AC ${data.meta.acSnapshotCount || 0} · 待重刷 ${data.meta.redoCount || 0} · 跳过 ${data.meta.skippedCount || 0}）` : ''}
   </div>
 
 <script nonce="${nonce}">
@@ -251,6 +252,11 @@ function buildDashboardData(routes, stateMap, options) {
       cacheCount: options.cacheCount,
       acInCache: options.acInCache,
       cachePath: options.cachePath,
+      stateFileRel: options.stateFileRel || '',
+      stateFileExists: Boolean(options.stateFileExists),
+      acSnapshotCount: options.acSnapshotCount || 0,
+      redoCount: options.redoCount || 0,
+      skippedCount: options.skippedCount || 0,
       hidePremium: options.hidePremium !== false,
     },
   };

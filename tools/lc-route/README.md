@@ -14,7 +14,9 @@
 - **待重刷（`lcRoute.redoIds`）**：把以前散刷过、想按灵神思路重新刷的题设为「待重刷」，不删 LeetCode 账号记录即可屏蔽历史 AC 绿勾重新排队；树右键和总览提供「完成重刷」「设为待重刷」「从本题起重置已做为待重刷」，提交推送对应文件时也会自动恢复通过状态。
 - **点题即开**：仓库里有题解就打开本地文件；没有就让官方 CLI 直接把模板生成到 `已做题目/<阶段>/<小节>/`（不落仓库根）；CLI 不可用时才退回调官方插件、浏览器。
 - **自动归档**：官方插件自己拉到的新题（比如从它自己的侧边栏点开的）也会移进 `已做题目/<灵神阶段>/<小节>/`；创建事件里文件还是空的，会等 `@lc` 写出来再搬；同一题已有文件时优先打开原文件，模板重复则丢弃模板。
-- **一键提交**：标题栏云上传按钮先更新根目录 `README.md` 的题目索引与当天刷题日志，再 `git add/commit/push`。
+- **跨设备共享状态（`.lc-route-state.json`）**：待重刷（`redoIds`）、跳过记录（`skippedIds`）、最近打开（`recentIds`）和轻量 `acIds` 快照统一保存在仓库根目录 `.lc-route-state.json`（不含任何 Cookie/Token 或本机路径），自动监听文件变化，不与 `.vscode/settings.json` 互相冲突。
+- **一键双向同步（GitHub + 刷题状态）**：标题栏 `$(sync)` 与总览「一键同步 GitHub」按钮串联「刷新 LeetCode 状态 → 落盘状态文件 → 更新 README → 提交受管变更（题解/笔记/状态）→ 拉取变基远端（状态文件与 README 冲突自动三路合并）→ 推送 GitHub → 刷新视图」；另提供「从 GitHub 拉取刷题状态」供只拉不推。
+- **一键提交**：标题栏云上传按钮更新状态与根目录 `README.md` 后提交并推送，推送前若远端落后会自动拉取合并，且在提交前清理本次新增/修改题目的 `redoIds`。
 - **经验笔记联动**：右键「查看经验笔记卡片」直接跳到 `经验/leetcode/*.md` 里这道题的段落。
 - **状态同步**：读官方插件 CLI 的题库缓存；不行时先让插件刷新，再兜底直接跑它自带的 `vsc-leetcode-cli list`。
 - **语言切换**：状态栏显示当前 LeetCode 默认语言，点一下就能换；同一道题可以用不同语言打开，缺文件时自动用官方 CLI 生成对应语言模板。
@@ -29,8 +31,10 @@
 | `lcRoute.unskipProblem` | 取消跳过 |
 | `lcRoute.clearSkips` | 清空跳过记录 |
 | `lcRoute.markRedoDone` / `lcRoute.markRedo` / `lcRoute.resetFromHere` | 标记完成重刷 / 设为待重刷 / 从本题起批量重置为待重刷 |
+| `lcRoute.syncAll` | 一键双向同步（刷新 LeetCode 缓存 + 同步 GitHub 题解/笔记/状态文件） |
+| `lcRoute.pullFromGitHub` | 仅从 GitHub 拉取刷题进度并自动合并本地未提交状态 |
 | `lcRoute.syncStatus` | 同步 LeetCode 通过状态 |
-| `lcRoute.commitAndPush` | 更新 README 后提交并推送题解（标题栏云上传按钮） |
+| `lcRoute.commitAndPush` | 更新状态与 README 后提交并推送题解（标题栏云上传按钮） |
 | `lcRoute.refresh` | 重建索引（题库缓存 / 本地题解 / 笔记） |
 | `lcRoute.searchProblem` | 搜索所有路线里的题目 |
 | `lcRoute.pickRoute` | 选择并定位到某条路线 |
@@ -43,11 +47,19 @@
 
 ## 安装与更新
 
+直接安装预打包 VSIX（推荐，跨平台、不依赖 PowerShell 7 / Node）：
+
+```bash
+code --install-extension tools/lc-route/lc-route-0.7.0.vsix --force
+```
+
+或从源码重新打包并安装：
+
 ```powershell
 pwsh -NoProfile -File tools/lc-route/install.ps1
 ```
 
-脚本按 `package.json` 的版本打包并安装（当前 0.6.5），然后在 VSCode 里执行「开发人员: 重新加载窗口」。
+脚本按 `package.json` 的版本打包并安装（当前 0.7.0），然后在 VSCode 里执行「开发人员: 重新加载窗口」。
 
 ## 数据
 
@@ -72,7 +84,7 @@ pwsh -NoProfile -File tools/lc-route/install.ps1
 - 通过状态依赖 LeetCode 插件缓存，缓存没同步时只显示「本地有题解」。
 - 会员题标记同样来自缓存（`locked` 字段）；缓存没同步到时可能残留个别会员题，同步一次就好。
 - 自动归档依赖官方插件把文件创建在工作区里；如果 VSCode 没开 `lc-route`，文件会留在仓库根、`已做题目/` 根或阶段目录下，下次激活时补移进小节目录。
-- 一键提交只提交 `已做题目/` 变更 + README；不会扫入仓库里其他已暂存改动。
+- 一键同步/提交只处理 `已做题目/`、`.lc-route-state.json`、`README.md` 及（默认开启的）`经验/**/*.md`；不会扫入仓库里其他无关改动（如 `旧版备份/` 或本机 `.vscode/settings.json`）。
 
 ## 开发
 

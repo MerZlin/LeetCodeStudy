@@ -4,8 +4,10 @@
 // 用法: node tools/lc-route/test/extension.test.js
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { makeMock, install } = require('./mock-vscode');
+const statefile = require('../src/statefile');
 
 const extRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(extRoot, '..', '..');
@@ -25,7 +27,10 @@ async function t(name, fn) {
 }
 
 (async () => {
+  const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-ext-state-'));
+  const tmpStateFile = path.join(tmpStateDir, '.lc-route-state.json');
   const mock = makeMock({ workspaceRoot: repoRoot });
+  mock.state.stateFile = tmpStateFile;
   const restore = install(mock);
   const extension = require(path.join(extRoot, 'extension.js'));
 
@@ -162,6 +167,7 @@ async function t(name, fn) {
     assert.ok(html.includes('跳过该题'));
     assert.ok(html.includes('查看当前题面'));
     assert.ok(html.includes('class="bar'));
+    assert.ok(html.includes('一键同步 GitHub'));
     assert.ok(html.includes('提交并推送'));
     assert.ok(html.includes('Content-Security-Policy'));
     mock.state.lastHtml = html;
@@ -665,12 +671,12 @@ async function t(name, fn) {
     }
   });
 
-  await t('设为待重刷 -> 树上标「待重刷」且总览出现「完成重刷」；完成后恢复 AC', async () => {
+  await t('设为待重刷 -> 写入状态文件、树上标「待重刷」且总览出现「完成重刷」；完成后恢复 AC', async () => {
     const curBar = () => mock.state.statusBars.find((b) => b.command === 'lcRoute.nextProblem');
     const beforeText = curBar().text;
     // 1456 是新手村第一题（历史 AC），设为待重刷后应成为当前题目
     await mock.state.commands.get('lcRoute.markRedo')({ id: 1456, title: '定长子串中元音的最大数目' });
-    assert.ok((mock.state.redoIds || []).includes(1456));
+    assert.ok((statefile.readStateFile(tmpStateFile).redoIds || []).includes(1456));
     assert.strictEqual(curBar().text, '$(arrow-right) 1456');
 
     const roots = tree.getChildren();
@@ -690,9 +696,26 @@ async function t(name, fn) {
     assert.ok(view.webview.html.includes('完成重刷'));
 
     await mock.state.commands.get('lcRoute.markRedoDone')({ id: 1456 });
-    assert.ok(!(mock.state.redoIds || []).includes(1456));
+    assert.ok(!(statefile.readStateFile(tmpStateFile).redoIds || []).includes(1456));
     assert.strictEqual(curBar().text, beforeText);
     mock.state.redoIds = undefined;
+  });
+
+  await t('外部更新状态文件后，刷新可立即加载另一台电脑的待重刷与跳过状态', async () => {
+    const curBar = () => mock.state.statusBars.find((b) => b.command === 'lcRoute.nextProblem');
+    const beforeText = curBar().text;
+    statefile.writeStateFile(tmpStateFile, {
+      redoIds: [643],
+      skippedIds: [1456],
+      recentIds: [643],
+      acIds: [643, 1456],
+    });
+    await mock.state.commands.get('lcRoute.refresh')();
+    assert.strictEqual(curBar().text, '$(arrow-right) 643');
+    // 清理临时状态
+    statefile.writeStateFile(tmpStateFile, { redoIds: [], skippedIds: [], recentIds: [], acIds: [] });
+    await mock.state.commands.get('lcRoute.refresh')();
+    assert.strictEqual(curBar().text, beforeText);
   });
 
   await t('deactivate 不报错', async () => {
@@ -700,6 +723,7 @@ async function t(name, fn) {
   });
 
   restore();
+  fs.rmSync(tmpStateDir, { recursive: true, force: true });
   console.log(`\n${passed} 通过, ${failures.length} 失败`);
   if (failures.length) process.exit(1);
 })();

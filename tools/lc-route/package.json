@@ -1,8 +1,8 @@
 {
   "name": "lc-route",
   "displayName": "灵神刷题路线",
-  "description": "按灵茶山艾府（灵神）题单刷题：路线总览、阶段归档、完成情况、一键提交推送",
-  "version": "0.6.5",
+  "description": "按灵茶山艾府（灵神）题单刷题：路线总览、阶段归档、跨设备一键同步、一键提交推送",
+  "version": "0.7.0",
   "publisher": "local",
   "engines": {
     "vscode": "^1.80.0"
@@ -24,6 +24,8 @@
     "onCommand:lcRoute.resetFromHere",
     "onCommand:lcRoute.refresh",
     "onCommand:lcRoute.syncStatus",
+    "onCommand:lcRoute.syncAll",
+    "onCommand:lcRoute.pullFromGitHub",
     "onCommand:lcRoute.searchProblem",
     "onCommand:lcRoute.pickRoute",
     "onCommand:lcRoute.toggleHideDone",
@@ -74,6 +76,18 @@
         "title": "同步 LeetCode 通过状态",
         "category": "灵神路线",
         "icon": "$(cloud-download)"
+      },
+      {
+        "command": "lcRoute.syncAll",
+        "title": "一键同步（GitHub + 刷题状态）",
+        "category": "灵神路线",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "lcRoute.pullFromGitHub",
+        "title": "从 GitHub 拉取刷题状态",
+        "category": "灵神路线",
+        "icon": "$(repo-pull)"
       },
       {
         "command": "lcRoute.toggleHideDone",
@@ -197,7 +211,7 @@
     "menus": {
       "view/title": [
         {
-          "command": "lcRoute.commitAndPush",
+          "command": "lcRoute.syncAll",
           "when": "view == lcRoute.routes",
           "group": "navigation@0"
         },
@@ -207,14 +221,24 @@
           "group": "navigation@1"
         },
         {
-          "command": "lcRoute.syncStatus",
+          "command": "lcRoute.commitAndPush",
           "when": "view == lcRoute.routes",
           "group": "navigation@2"
         },
         {
-          "command": "lcRoute.refresh",
+          "command": "lcRoute.syncStatus",
           "when": "view == lcRoute.routes",
           "group": "navigation@3"
+        },
+        {
+          "command": "lcRoute.refresh",
+          "when": "view == lcRoute.routes",
+          "group": "navigation@4"
+        },
+        {
+          "command": "lcRoute.pullFromGitHub",
+          "when": "view == lcRoute.routes",
+          "group": "overflow@0"
         },
         {
           "command": "lcRoute.pickRoute",
@@ -428,7 +452,22 @@
             "type": "number"
           },
           "default": [],
-          "description": "待重刷的题号列表：屏蔽 LeetCode 缓存中的历史 AC 标记，按未完成排队重刷。"
+          "description": "兼容旧版的待重刷题号列表；启用 .lc-route-state.json 后优先读写状态文件。"
+        },
+        "lcRoute.stateFile": {
+          "type": "string",
+          "default": ".lc-route-state.json",
+          "description": "跨设备共享的刷题状态文件路径（相对仓库根，保存待重刷/跳过/最近打开与 AC 快照）；留空则退回本机存储。"
+        },
+        "lcRoute.syncIncludeNotes": {
+          "type": "boolean",
+          "default": true,
+          "description": "一键同步或提交推送时，一并同步 经验/**/*.md 下的经验笔记变更。"
+        },
+        "lcRoute.saveAcSnapshot": {
+          "type": "boolean",
+          "default": true,
+          "description": "在状态文件中保存轻量 AC/未通过题号快照（仅纯数字，无隐私），另一台电脑未登 LeetCode 时也可直接恢复进度。"
         }
       }
     }

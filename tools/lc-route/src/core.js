@@ -38,8 +38,11 @@ function indexNotes(notes) {
 }
 
 // 合并成一份「题号 -> 状态」的索引
-function buildStateMap({ cache = [], local = new Map(), notes = new Map(), redoIds = [] } = {}) {
+// acIds / notacIds 来自仓库状态文件快照：当本机尚未登录 LeetCode 或缓存落后时作为兜底。
+function buildStateMap({ cache = [], local = new Map(), notes = new Map(), redoIds = [], acIds = [], notacIds = [] } = {}) {
   const redoSet = new Set((redoIds || []).map((x) => String(Number(x))));
+  const snapAcSet = new Set((acIds || []).map((x) => String(Number(x))));
+  const snapNotacSet = new Set((notacIds || []).map((x) => String(Number(x))));
   const map = new Map();
   const ensure = (id) => {
     let s = map.get(id);
@@ -59,6 +62,20 @@ function buildStateMap({ cache = [], local = new Map(), notes = new Map(), redoI
     s.percent = typeof p.percent === 'number' ? p.percent : s.percent;
     s.state = p.state || null;
     s.locked = p.locked === true;
+  }
+
+  for (const id of snapAcSet) {
+    if (!id || id === 'NaN') continue;
+    const s = ensure(id);
+    if (s.state !== 'ac') {
+      s.state = 'ac';
+      s.acFromSnapshot = true;
+    }
+  }
+  for (const id of snapNotacSet) {
+    if (!id || id === 'NaN') continue;
+    const s = ensure(id);
+    if (!s.state) s.state = 'notac';
   }
 
   for (const [id, f] of local) {

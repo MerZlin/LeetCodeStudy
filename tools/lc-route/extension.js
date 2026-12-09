@@ -16,6 +16,7 @@ const ld = require('./src/langdata');
 const stagefolders = require('./src/stagefolders');
 const relocate = require('./src/relocate');
 const commit = require('./src/commit');
+const statefile = require('./src/statefile');
 const { StatementPanel } = require('./src/statement');
 
 const RECENT_KEY = 'lcRoute.recent';
@@ -33,29 +34,83 @@ let statusBar;
 let statementPanel;
 let refreshTimer = null;
 let cacheWatcher = null;
+let stateWatcher = null;
 let stageMap = new Map();
 let nextInfo = null;
 
-function skippedIds() {
+function legacyRedoIds() {
+  const v = cfg.config().get('redoIds');
+  return Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+}
+
+function legacySkippedIds() {
   const v = ctx && ctx.globalState.get(SKIP_KEY);
-  return Array.isArray(v) ? v.map(Number) : [];
+  return Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+}
+
+function legacyRecentIds() {
+  const v = ctx && ctx.globalState.get(RECENT_KEY);
+  return Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+}
+
+function readSharedState() {
+  const sfPath = cfg.stateFilePath();
+  if (sfPath) {
+    const sf = statefile.readStateFile(sfPath);
+    if (sf) return sf;
+  }
+  let base = statefile.normalizeState({
+    redoIds: legacyRedoIds(),
+    skippedIds: legacySkippedIds(),
+    recentIds: legacyRecentIds(),
+  });
+  if (cfg.saveAcSnapshot() && Array.isArray(index.cache) && index.cache.length) {
+    base = statefile.mergeCacheIntoState(base, index.cache);
+  }
+  return base;
+}
+
+async function persistSharedState(mutator) {
+  const cur = readSharedState();
+  let next = statefile.normalizeState(mutator(cur) || cur);
+  if (cfg.saveAcSnapshot() && Array.isArray(index.cache) && index.cache.length) {
+    next = statefile.mergeCacheIntoState(next, index.cache);
+  }
+  const sfPath = cfg.stateFilePath();
+  if (sfPath) {
+    statefile.writeStateFile(sfPath, next);
+    if (ctx && ctx.globalState) {
+      await ctx.globalState.update(SKIP_KEY, next.skippedIds);
+      await ctx.globalState.update(RECENT_KEY, next.recentIds);
+    }
+    return next;
+  }
+  if (ctx && ctx.globalState) {
+    await ctx.globalState.update(SKIP_KEY, next.skippedIds);
+    await ctx.globalState.update(RECENT_KEY, next.recentIds);
+  }
+  await cfg.config().update('redoIds', next.redoIds, vscode.ConfigurationTarget.Workspace);
+  return next;
+}
+
+function skippedIds() {
+  return readSharedState().skippedIds;
 }
 
 async function setSkipped(ids) {
-  const uniq = [...new Set(ids.map(Number).filter((n) => Number.isFinite(n)))];
-  await ctx.globalState.update(SKIP_KEY, uniq);
-  return uniq;
+  const uniq = statefile.normalizeIds(ids);
+  const next = await persistSharedState((s) => ({ ...s, skippedIds: uniq }));
+  return next.skippedIds;
 }
 
 function redoIds() {
-  const v = cfg.config().get('redoIds');
-  return Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : [];
+  return readSharedState().redoIds;
 }
 
 async function setRedoIds(ids) {
-  const uniq = [...new Set(ids.map(Number).filter((n) => Number.isFinite(n)))];
-  await cfg.config().update('redoIds', uniq, vscode.ConfigurationTarget.Workspace);
-  return uniq;
+  const uniq = statefile.normalizeIds(ids);
+  const next = await persistSharedState((s) => ({ ...s, redoIds: uniq }));
+  return next.redoIds;
 }
 
 function snapshot() {
@@ -85,14 +140,13 @@ function totalsOf(routesArr, stateMap) {
 }
 
 function recentIds() {
-  const v = ctx.globalState.get(RECENT_KEY);
-  return Array.isArray(v) ? v : [];
+  return readSharedState().recentIds;
 }
 
 async function rememberRecent(id) {
   const list = recentIds().filter((x) => String(x) !== String(id));
   list.unshift(Number(id));
-  await ctx.globalState.update(RECENT_KEY, list.slice(0, 20));
+  await persistSharedState((s) => ({ ...s, recentIds: list.slice(0, statefile.MAX_RECENT) }));
 }
 
 function scheduleRefresh(delay = 800) {
@@ -105,6 +159,18 @@ function scheduleRefresh(delay = 800) {
 
 async function refresh() {
   index = await problems.buildIndex();
+  // 若状态文件已存在且本地 LeetCode 缓存出现了新的 AC/notac，静默并入快照（无变化不写盘）
+  const sfPath = cfg.stateFilePath();
+  if (sfPath && index.stateFileExists && cfg.saveAcSnapshot() && Array.isArray(index.cache) && index.cache.length) {
+    const curSf = statefile.readStateFile(sfPath);
+    if (curSf) {
+      const merged = statefile.mergeCacheIntoState(curSf, index.cache);
+      if (!statefile.sameStateData(curSf, merged)) {
+        statefile.writeStateFile(sfPath, merged);
+        index.acSnapshotCount = merged.acIds.length;
+      }
+    }
+  }
   const hidePremium = cfg.config().get('hidePremium') !== false;
   const prioritizeSamples = cfg.config().get('prioritizeSamples') !== false;
   routes = data.allRoutes(index.stateMap, cfg.config().get('curriculumMaxScore'), { hidePremium, prioritizeSamples });
@@ -115,9 +181,10 @@ async function refresh() {
     }
   }
 
+  const shared = readSharedState();
   const totals = totalsOf(routes, index.stateMap);
   const route = currentRoute();
-  nextInfo = route ? core.nextProblemInfo(route, index.stateMap, { skipIds: skippedIds() }) : null;
+  nextInfo = route ? core.nextProblemInfo(route, index.stateMap, { skipIds: shared.skippedIds }) : null;
   if (treeProvider) treeProvider.refresh();
   if (statusBar) {
     statusBar.update(totals);
@@ -130,13 +197,18 @@ async function refresh() {
     const meta = data.meta();
     dashboardProvider.update(
       buildDashboardData(routes, index.stateMap, {
-        recent: recentIds(),
+        recent: shared.recentIds,
         scoreOf: (id) => scoreById.get(String(id)) ?? null,
         generatedAt: meta.generatedAt,
         sourceItems: meta.stats ? meta.stats.totalItems : 0,
         cacheCount: index.cacheCount,
         acInCache: index.acCount,
         cachePath: index.cachePath,
+        stateFileRel: cfg.stateFileRel(),
+        stateFileExists: index.stateFileExists,
+        acSnapshotCount: shared.acIds.length,
+        redoCount: shared.redoIds.length,
+        skippedCount: shared.skippedIds.length,
         localTotal: index.localCount,
         nextInfo,
         nextRouteName: route ? route.name : '',
@@ -462,11 +534,23 @@ async function resetFromHere(arg) {
   vscode.window.showInformationMessage(`已将从 ${item.id} 起的 ${targets.length} 题设为「待重刷」`);
 }
 
+async function flushStateFileWithCache() {
+  const sfPath = cfg.stateFilePath();
+  if (!sfPath) return;
+  let next = readSharedState();
+  if (cfg.saveAcSnapshot()) {
+    const curCache = problems.readCache(cfg.statusCachePath());
+    if (curCache.length) next = statefile.mergeCacheIntoState(next, curCache);
+  }
+  statefile.writeStateFile(sfPath, next);
+}
+
 async function syncStatus() {
   await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: '同步 LeetCode 刷题状态…' },
     async () => {
       const res = await leetcode.syncStatus();
+      await flushStateFileWithCache();
       await refresh();
       if (res.after >= 0 && res.after !== res.before) {
         vscode.window.showInformationMessage(`状态已同步：AC ${res.before} -> ${res.after}（来源：${res.via}）`);
@@ -481,10 +565,76 @@ async function syncStatus() {
   );
 }
 
-async function commitAndPush() {
+async function syncAll() {
+  await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: '一键同步：刷题状态 + GitHub…' },
+    async (progress) => {
+      let lcNote = '';
+      try {
+        if (progress && progress.report) progress.report({ message: '同步 LeetCode 缓存…' });
+        const lcRes = await leetcode.syncStatus();
+        if (lcRes.after >= 0 && lcRes.after !== lcRes.before) {
+          lcNote = `；LeetCode AC ${lcRes.before}→${lcRes.after}`;
+        }
+      } catch {
+        /* 离线或未装官方插件时跳过，继续 GitHub 同步 */
+      }
+
+      await flushStateFileWithCache();
+
+      if (progress && progress.report) progress.report({ message: '同步 GitHub 仓库…' });
+      const res = await commit.syncWithGitHub({
+        repoRoot: cfg.repoRoot(),
+        stateFile: cfg.stateFileRel(),
+        includeNotes: cfg.syncIncludeNotes(),
+      });
+
+      await refresh();
+
+      if (!res.ok) {
+        const act = await vscode.window.showErrorMessage(
+          `同步失败（${res.stage}）：${res.message}`,
+          '打开源代码管理'
+        );
+        if (act) await vscode.commands.executeCommand('workbench.view.scm');
+        return;
+      }
+      vscode.window.showInformationMessage(`${res.message}${lcNote}`);
+    }
+  );
+}
+
+async function pullFromGitHub() {
   const res = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: '更新 README → 提交 → 推送…' },
-    () => commit.commitAndPush({ repoRoot: cfg.repoRoot() })
+    { location: vscode.ProgressLocation.Notification, title: '从 GitHub 拉取刷题状态…' },
+    () =>
+      commit.pullOnly({
+        repoRoot: cfg.repoRoot(),
+        stateFile: cfg.stateFileRel(),
+      })
+  );
+  await refresh();
+  if (!res.ok) {
+    const act = await vscode.window.showErrorMessage(
+      `拉取失败（${res.stage}）：${res.message}`,
+      '打开源代码管理'
+    );
+    if (act) await vscode.commands.executeCommand('workbench.view.scm');
+    return;
+  }
+  vscode.window.showInformationMessage(res.message);
+}
+
+async function commitAndPush() {
+  await flushStateFileWithCache();
+  const res = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: '更新状态与 README → 提交 → 推送…' },
+    () =>
+      commit.commitAndPush({
+        repoRoot: cfg.repoRoot(),
+        stateFile: cfg.stateFileRel(),
+        includeNotes: cfg.syncIncludeNotes(),
+      })
   );
   if (res.skipped) {
     vscode.window.showInformationMessage(res.message);
@@ -498,16 +648,20 @@ async function commitAndPush() {
     if (act) await vscode.commands.executeCommand('workbench.view.scm');
     return;
   }
-  const committedIds = new Set(
-    (res.paths || [])
-      .filter((p) => String(p || '').replace(/\\/g, '/').startsWith(stagefolders.DONE_ROOT + '/'))
-      .map((p) => Number(ld.idFromPath(p, '')))
-      .filter((n) => Number.isFinite(n) && n > 0)
-  );
-  if (committedIds.size) {
-    const curRedo = redoIds();
-    const nextRedo = curRedo.filter((id) => !committedIds.has(id));
-    if (nextRedo.length !== curRedo.length) await setRedoIds(nextRedo);
+  // 若用户关闭了状态文件（退回旧设置模式），才在提交后清理配置里的 redoIds
+  if (!cfg.stateFilePath() && res.paths && res.paths.length) {
+    const committedIds = new Set(
+      res.paths
+        .filter((p) => String(p || '').replace(/\\/g, '/').startsWith(stagefolders.DONE_ROOT + '/'))
+        .filter((p) => fs.existsSync(path.join(cfg.repoRoot(), p)))
+        .map((p) => Number(ld.idFromPath(p, '')))
+        .filter((n) => Number.isFinite(n) && n > 0)
+    );
+    if (committedIds.size) {
+      const curRedo = redoIds();
+      const nextRedo = curRedo.filter((id) => !committedIds.has(id));
+      if (nextRedo.length !== curRedo.length) await setRedoIds(nextRedo);
+    }
   }
   const head = res.commit ? `${res.commit} · ` : '';
   vscode.window.showInformationMessage(`已提交并推送：${head}${res.message}`);
@@ -609,6 +763,8 @@ function activate(context) {
     onAction: async (type, msg) => {
       if (type === 'refresh') await refresh();
       else if (type === 'sync') await syncStatus();
+      else if (type === 'syncAll') await syncAll();
+      else if (type === 'pull') await pullFromGitHub();
       else if (type === 'next') await nextProblem();
       else if (type === 'skip') await skipProblem(null, { advance: true });
       else if (type === 'redoDone') await markRedoDone(null, { advance: true });
@@ -638,6 +794,8 @@ function activate(context) {
       vscode.window.showInformationMessage('已刷新：题目、本地题解与笔记索引');
     }),
     vscode.commands.registerCommand('lcRoute.syncStatus', syncStatus),
+    vscode.commands.registerCommand('lcRoute.syncAll', syncAll),
+    vscode.commands.registerCommand('lcRoute.pullFromGitHub', pullFromGitHub),
     vscode.commands.registerCommand('lcRoute.commitAndPush', commitAndPush),
     vscode.commands.registerCommand('lcRoute.toggleHideDone', async () => {
       const cur = !!cfg.config().get('hideSolved');
@@ -713,7 +871,8 @@ function activate(context) {
     vscode.workspace.onDidRenameFiles(debounced),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       const p = doc.uri.fsPath;
-      if (/\.(cpp|cc|cxx|md)$/i.test(p)) debounced();
+      const sfPath = cfg.stateFilePath();
+      if (/\.(cpp|cc|cxx|md)$/i.test(p) || (sfPath && path.resolve(p) === path.resolve(sfPath))) debounced();
       // 手工在仓库根/阶段目录里新建并保存的题解，也顺带归位
       const rel = path.relative(cfg.repoRoot(), p).replace(/\\/g, '/');
       if (stagefolders.isShallowDonePath(rel) || !rel.includes('/')) {
@@ -742,6 +901,26 @@ function activate(context) {
     /* 缓存还不存在也没关系 */
   }
 
+  // 观察共享状态文件 .lc-route-state.json（终端手动 git pull 后自动刷新视图）
+  const watchStatePath = cfg.stateFilePath();
+  if (watchStatePath) {
+    let initMtime = 0;
+    try {
+      initMtime = fs.statSync(watchStatePath).mtimeMs;
+    } catch {
+      initMtime = 0;
+    }
+    stateWatcher = { path: watchStatePath, mtime: initMtime };
+    fs.watchFile(watchStatePath, { interval: 4000 }, (cur) => {
+      if (!stateWatcher) return;
+      if (cur.mtimeMs !== stateWatcher.mtime) {
+        stateWatcher.mtime = cur.mtimeMs;
+        scheduleRefresh(400);
+      }
+    });
+    context.subscriptions.push({ dispose: () => fs.unwatchFile(watchStatePath) });
+  }
+
   // 确保官方 LeetCode 扩展激活，编辑器才能显示 Submit | Test CodeLens
   leetcode.ensureOfficialActivated().catch(() => undefined);
 
@@ -762,6 +941,15 @@ function deactivate() {
     } catch {
       /* ignore */
     }
+    cacheWatcher = null;
+  }
+  if (stateWatcher) {
+    try {
+      fs.unwatchFile(stateWatcher.path);
+    } catch {
+      /* ignore */
+    }
+    stateWatcher = null;
   }
 }
 

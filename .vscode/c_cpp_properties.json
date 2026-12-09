@@ -1,0 +1,22 @@
+{
+  "configurations": [
+    {
+      "name": "LeetCode (MinGW UCRT64)",
+      "includePath": [
+        "${workspaceFolder}/**"
+      ],
+      "defines": [],
+      "compilerPath": "C:/msys64/ucrt64/bin/g++.exe",
+      "compilerArgs": [
+        "-std=c++23"
+      ],
+      "cStandard": "c17",
+      "cppStandard": "c++23",
+      "intelliSenseMode": "windows-gcc-x64",
+      "forcedInclude": [
+        "${workspaceFolder}/.vscode/lc_prelude.h"
+      ]
+    }
+  ],
+  "version": 4
+}

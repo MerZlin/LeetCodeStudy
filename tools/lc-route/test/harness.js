@@ -11,6 +11,7 @@ const data = require('../src/data');
 const stagefolders = require('../src/stagefolders');
 const readme = require('../src/readme');
 const commit = require('../src/commit');
+const statefile = require('../src/statefile');
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 let passed = 0;
@@ -104,6 +105,104 @@ test('buildStateMap 支持 redoIds 屏蔽历史 AC 标记', () => {
   assert.strictEqual(map.get('125').status, 'local');
   assert.strictEqual(map.get('344').redo, false);
   assert.strictEqual(map.get('344').status, 'ac');
+});
+
+test('buildStateMap 支持在无 LeetCode 缓存时用 acIds/notacIds 快照兜底，且仍受 redoIds 屏蔽', () => {
+  const map = core.buildStateMap({
+    cache: [],
+    local: new Map(),
+    redoIds: [15],
+    acIds: [15, 344],
+    notacIds: [20, 344],
+  });
+  assert.strictEqual(map.get('344').status, 'ac');
+  assert.strictEqual(map.get('344').acFromSnapshot, true);
+  assert.strictEqual(map.get('20').status, 'attempted');
+  assert.strictEqual(map.get('15').redo, true);
+  assert.strictEqual(map.get('15').status, 'todo');
+});
+
+test('statefile 读写幂等、AC 合并、三路集合合并保留双方增删', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-sf-'));
+  const file = path.join(dir, '.lc-route-state.json');
+  try {
+    const w1 = statefile.writeStateFile(file, {
+      redoIds: [15, 1, 15],
+      skippedIds: [100],
+      recentIds: [345, 167, 345],
+      acIds: [1, 345],
+      notacIds: [1, 20],
+    });
+    assert.strictEqual(w1.changed, true);
+    assert.deepStrictEqual(w1.state.redoIds, [1, 15]);
+    assert.deepStrictEqual(w1.state.notacIds, [20]);
+
+    // 相同语义数据再写不产生磁盘变更
+    const w2 = statefile.writeStateFile(file, {
+      redoIds: [15, 1],
+      skippedIds: [100],
+      recentIds: [345, 167],
+      acIds: [345, 1],
+      notacIds: [20],
+    });
+    assert.strictEqual(w2.changed, false);
+
+    // 三路合并：base=[1,15,20]，远端删 1 增 30，本地删 15 增 40 -> 保留 20/30/40
+    const merged = statefile.mergeStates3Way(
+      { redoIds: [1, 15, 20], skippedIds: [100], acIds: [1] },
+      { updatedAt: '2026-12-09T10:00:00.000Z', redoIds: [15, 20, 30], skippedIds: [], recentIds: [704, 1], acIds: [1, 704], notacIds: [99] },
+      { updatedAt: '2026-12-09T11:00:00.000Z', redoIds: [1, 20, 40], skippedIds: [100, 200], recentIds: [167, 1], acIds: [1, 167, 99], notacIds: [] }
+    );
+    assert.deepStrictEqual(merged.redoIds, [20, 30, 40]);
+    assert.deepStrictEqual(merged.skippedIds, [200]);
+    assert.deepStrictEqual(merged.acIds, [1, 99, 167, 704]);
+    assert.deepStrictEqual(merged.notacIds, []);
+    assert.deepStrictEqual(merged.recentIds, [167, 1, 704]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('readme.mergeReadmes 自动合并双端刷题日志并重建索引', () => {
+  const remote = [
+    '# 标题',
+    '',
+    '<!-- lc-route:index:start -->',
+    'old',
+    '<!-- lc-route:index:end -->',
+    '',
+    '## 刷题日志',
+    '',
+    '### 2026-12-09',
+    '',
+    '| 题号 | 题名 | 阶段 |',
+    '|------|------|------|',
+    '| 1456 | 定长子串 | 01-滑动窗口与双指针 |',
+    '',
+  ].join('\n');
+  const local = [
+    '# 标题',
+    '',
+    '## 刷题日志',
+    '',
+    '### 2026-12-09',
+    '',
+    '| 题号 | 题名 | 阶段 |',
+    '|------|------|------|',
+    '| 167 | 两数之和 II | 01-滑动窗口与双指针 |',
+    '',
+  ].join('\n');
+  const merged = readme.mergeReadmes({
+    remoteReadme: remote,
+    localReadme: local,
+    files: [
+      '已做题目/01-滑动窗口与双指针/1.1-基础/1456.定长子串.cpp',
+      '已做题目/01-滑动窗口与双指针/3.2-相向双指针/167.两数之和 II.cpp',
+    ],
+  });
+  assert.ok(merged.includes('共 2 题'));
+  assert.ok(merged.includes('| 1456 | 定长子串 | 01-滑动窗口与双指针 |'));
+  assert.ok(merged.includes('| 167 | 两数之和 II | 01-滑动窗口与双指针 |'));
 });
 
 test('routeStats 对同一题号只计一次', () => {
