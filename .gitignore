@@ -18,3 +18,8 @@
 
 # Reasonix
 .reasonix/
+
+# 本地编译产物
+.build/
+*.vsix
+!tools/lc-route/*.vsix

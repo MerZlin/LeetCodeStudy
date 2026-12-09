@@ -1,0 +1,5 @@
+test/**
+scripts/**
+data/raw/**
+*.vsix
+install.ps1

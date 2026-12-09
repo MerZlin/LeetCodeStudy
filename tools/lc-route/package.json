@@ -1,0 +1,441 @@
+{
+  "name": "lc-route",
+  "displayName": "灵神刷题路线",
+  "description": "按灵茶山艾府（灵神）题单刷题：路线总览、阶段归档、完成情况、一键提交推送",
+  "version": "0.6.5",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onView:lcRoute.routes",
+    "onView:lcRoute.dashboard",
+    "onCommand:lcRoute.openProblem",
+    "onCommand:lcRoute.nextProblem",
+    "onCommand:lcRoute.skipProblem",
+    "onCommand:lcRoute.unskipProblem",
+    "onCommand:lcRoute.clearSkips",
+    "onCommand:lcRoute.markRedoDone",
+    "onCommand:lcRoute.markRedo",
+    "onCommand:lcRoute.resetFromHere",
+    "onCommand:lcRoute.refresh",
+    "onCommand:lcRoute.syncStatus",
+    "onCommand:lcRoute.searchProblem",
+    "onCommand:lcRoute.pickRoute",
+    "onCommand:lcRoute.toggleHideDone",
+    "onCommand:lcRoute.showDashboard",
+    "onCommand:lcRoute.copyLink",
+    "onCommand:lcRoute.openLocal",
+    "onCommand:lcRoute.openNote",
+    "onCommand:lcRoute.openInLeetCode",
+    "onCommand:lcRoute.previewProblem",
+    "onCommand:lcRoute.switchLanguage",
+    "onCommand:lcRoute.toggleLanguage",
+    "onCommand:lcRoute.openInLanguage",
+    "onCommand:lcRoute.commitAndPush",
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "lcRoute",
+          "title": "灵神路线",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "lcRoute": [
+        {
+          "id": "lcRoute.dashboard",
+          "name": "总览",
+          "type": "webview"
+        },
+        {
+          "id": "lcRoute.routes",
+          "name": "路线"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "lcRoute.refresh",
+        "title": "刷新路线与状态",
+        "category": "灵神路线",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "lcRoute.syncStatus",
+        "title": "同步 LeetCode 通过状态",
+        "category": "灵神路线",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "lcRoute.toggleHideDone",
+        "title": "显示/隐藏已完成",
+        "category": "灵神路线",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "lcRoute.pickRoute",
+        "title": "选择路线",
+        "category": "灵神路线",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "lcRoute.nextProblem",
+        "title": "打开当前题目（下一题）",
+        "category": "灵神路线",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "lcRoute.skipProblem",
+        "title": "跳过该题",
+        "category": "灵神路线",
+        "icon": "$(debug-step-over)"
+      },
+      {
+        "command": "lcRoute.unskipProblem",
+        "title": "取消跳过",
+        "category": "灵神路线",
+        "icon": "$(debug-step-back)"
+      },
+      {
+        "command": "lcRoute.clearSkips",
+        "title": "清空跳过记录",
+        "category": "灵神路线",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "lcRoute.markRedoDone",
+        "title": "完成重刷（恢复通过）",
+        "category": "灵神路线",
+        "icon": "$(check)"
+      },
+      {
+        "command": "lcRoute.markRedo",
+        "title": "设为待重刷",
+        "category": "灵神路线",
+        "icon": "$(history)"
+      },
+      {
+        "command": "lcRoute.resetFromHere",
+        "title": "从本题起重置已做为待重刷",
+        "category": "灵神路线",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "lcRoute.searchProblem",
+        "title": "搜索路线里的题目",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.openProblem",
+        "title": "打开题目",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.previewProblem",
+        "title": "查看题面（选中题目 / 当前文件）",
+        "category": "灵神路线",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "lcRoute.openInLeetCode",
+        "title": "在 LeetCode 插件里打开",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.openLocal",
+        "title": "打开本地题解",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.openNote",
+        "title": "查看经验笔记卡片",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.copyLink",
+        "title": "复制题目链接",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.showDashboard",
+        "title": "显示总览",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.switchLanguage",
+        "title": "切换默认语言",
+        "category": "灵神路线",
+        "icon": "$(code)"
+      },
+      {
+        "command": "lcRoute.toggleLanguage",
+        "title": "在两种语言间切换",
+        "category": "灵神路线",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "lcRoute.openInLanguage",
+        "title": "用其他语言打开本题",
+        "category": "灵神路线"
+      },
+      {
+        "command": "lcRoute.commitAndPush",
+        "title": "提交并推送题解",
+        "category": "灵神路线",
+        "icon": "$(cloud-upload)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "lcRoute.commitAndPush",
+          "when": "view == lcRoute.routes",
+          "group": "navigation@0"
+        },
+        {
+          "command": "lcRoute.nextProblem",
+          "when": "view == lcRoute.routes",
+          "group": "navigation@1"
+        },
+        {
+          "command": "lcRoute.syncStatus",
+          "when": "view == lcRoute.routes",
+          "group": "navigation@2"
+        },
+        {
+          "command": "lcRoute.refresh",
+          "when": "view == lcRoute.routes",
+          "group": "navigation@3"
+        },
+        {
+          "command": "lcRoute.pickRoute",
+          "when": "view == lcRoute.routes",
+          "group": "overflow@1"
+        },
+        {
+          "command": "lcRoute.searchProblem",
+          "when": "view == lcRoute.routes",
+          "group": "overflow@2"
+        },
+        {
+          "command": "lcRoute.toggleHideDone",
+          "when": "view == lcRoute.routes",
+          "group": "overflow@3"
+        },
+        {
+          "command": "lcRoute.switchLanguage",
+          "when": "view == lcRoute.routes",
+          "group": "overflow@4"
+        },
+        {
+          "command": "lcRoute.clearSkips",
+          "when": "view == lcRoute.routes",
+          "group": "overflow@5"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "lcRoute.previewProblem",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "inline@0"
+        },
+        {
+          "command": "lcRoute.openProblem",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "inline@1"
+        },
+        {
+          "command": "lcRoute.openLocal",
+          "when": "view == lcRoute.routes && viewItem =~ /lcHasLocal/",
+          "group": "inline@2"
+        },
+        {
+          "command": "lcRoute.openNote",
+          "when": "view == lcRoute.routes && viewItem =~ /lcHasNote/",
+          "group": "inline@3"
+        },
+        {
+          "command": "lcRoute.skipProblem",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/ && !(viewItem =~ /lcSkipped/)",
+          "group": "inline@4"
+        },
+        {
+          "command": "lcRoute.markRedoDone",
+          "when": "view == lcRoute.routes && viewItem =~ /lcRedo/",
+          "group": "inline@5"
+        },
+        {
+          "command": "lcRoute.openInLeetCode",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "lcRoute.openLocal",
+          "when": "view == lcRoute.routes && viewItem =~ /lcHasLocal/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "lcRoute.openNote",
+          "when": "view == lcRoute.routes && viewItem =~ /lcHasNote/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "lcRoute.copyLink",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "lcRoute.previewProblem",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "1_open@0"
+        },
+        {
+          "command": "lcRoute.openInLanguage",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "1_open@5"
+        },
+        {
+          "command": "lcRoute.skipProblem",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/ && !(viewItem =~ /lcSkipped/)",
+          "group": "3_plan@1"
+        },
+        {
+          "command": "lcRoute.unskipProblem",
+          "when": "view == lcRoute.routes && viewItem =~ /lcSkipped/",
+          "group": "3_plan@2"
+        },
+        {
+          "command": "lcRoute.markRedoDone",
+          "when": "view == lcRoute.routes && viewItem =~ /lcRedo/",
+          "group": "3_plan@3"
+        },
+        {
+          "command": "lcRoute.markRedo",
+          "when": "view == lcRoute.routes && viewItem =~ /lcAc/",
+          "group": "3_plan@4"
+        },
+        {
+          "command": "lcRoute.resetFromHere",
+          "when": "view == lcRoute.routes && viewItem =~ /^lcProblem/",
+          "group": "3_plan@5"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "lcRoute.openInLanguage",
+          "when": "resourceLangId =~ /^(cpp|c|python|java|go|rust|javascript|typescript|csharp|kotlin|swift|scala|ruby|php|shellscript|sql)$/",
+          "group": "leetcode@5"
+        },
+        {
+          "command": "lcRoute.previewProblem",
+          "when": "resourceLangId =~ /^(cpp|c|python|java|go|rust|javascript|typescript|csharp|kotlin|swift|scala|ruby|php|shellscript|sql)$/ && resourceFilename =~ /^[0-9]+\\./",
+          "group": "leetcode@4"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "lcRoute.previewProblem",
+          "when": "resourceLangId =~ /^(cpp|c|python|java|go|rust|javascript|typescript|csharp|kotlin|swift|scala|ruby|php|shellscript|sql)$/ && resourceFilename =~ /^[0-9]+\\./",
+          "group": "navigation@9"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "灵神刷题路线",
+      "properties": {
+        "lcRoute.hideSolved": {
+          "type": "boolean",
+          "default": false,
+          "description": "在路线树里隐藏已通过（AC）的题目。"
+        },
+        "lcRoute.showOptional": {
+          "type": "boolean",
+          "default": true,
+          "description": "显示灵神标注为「选做」的小节与题目。"
+        },
+        "lcRoute.repoGlobs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "已做题目/**/*.cpp"
+          ],
+          "description": "扫描本地题解文件的 glob，文件名需以题号开头，如 72.编辑距离.cpp。"
+        },
+        "lcRoute.notesGlob": {
+          "type": "string",
+          "default": "经验/leetcode/*.md",
+          "description": "经验笔记的 glob，笔记里用「### 题号. 题名」作为一题的卡片标题。"
+        },
+        "lcRoute.statusCachePath": {
+          "type": "string",
+          "default": "",
+          "description": "LeetCode 插件的题库缓存路径，留空则用 ~/.lc/leetcode.cn/cache/problems.json（endpoint 为 leetcode 时是 ~/.lc/leetcode/cache/problems.json）。"
+        },
+        "lcRoute.preferLocalFile": {
+          "type": "boolean",
+          "default": true,
+          "description": "点题目时优先打开仓库里已有的题解文件，而不是让 LeetCode 插件重新拉模板。"
+        },
+        "lcRoute.curriculumMaxScore": {
+          "type": "number",
+          "default": 1400,
+          "description": "新手村路线纳入的难度分上限；难度分缺失的题只排除困难题。"
+        },
+        "lcRoute.nextProblemRoute": {
+          "type": "string",
+          "default": "curriculum",
+          "description": "「下一题」使用的路线 id，默认 curriculum（新手村）。"
+        },
+        "lcRoute.previewOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "打开题目时，自动在右侧分栏显示题面（中间代码 + 右侧题面，两列布局）。"
+        },
+        "lcRoute.showLanguageStatus": {
+          "type": "boolean",
+          "default": true,
+          "description": "在状态栏显示当前 LeetCode 默认语言（点击可切换）。"
+        },
+        "lcRoute.hidePremium": {
+          "type": "boolean",
+          "default": true,
+          "description": "隐藏会员题：缓存里 locked 的题（需要订阅）会从所有路线里剔除，进度分母也随之变小。"
+        },
+        "lcRoute.showCurrentStatus": {
+          "type": "boolean",
+          "default": true,
+          "description": "在状态栏显示当前题目（按题单顺序的第一道没 AC 的题），点击即打开它。"
+        },
+        "lcRoute.prioritizeSamples": {
+          "type": "boolean",
+          "default": true,
+          "description": "将每节精选样题置顶到第一道，并显示「样题」标记与学习要点。"
+        },
+        "lcRoute.redoIds": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "default": [],
+          "description": "待重刷的题号列表：屏蔽 LeetCode 缓存中的历史 AC 标记，按未完成排队重刷。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "parse": "node scripts/parse-routes.js",
+    "validate": "node scripts/validate-routes.js",
+    "test": "node test/harness.js"
+  }
+}
